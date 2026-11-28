@@ -23,19 +23,13 @@ from typing import Dict, List, Optional
 # ─── Σ ANCHOR CONSTANTS (mirrors execution/gate) ──────────────────────────────
 
 # ─── Sigma Anchor constants — imported from single source of truth ───
-try:
-    import sys as _sys, os as _os
-    _root = _os.path.normpath(_os.path.join(_os.path.dirname(__file__), '..', '..'))
-    if _root not in _sys.path: _sys.path.insert(0, _root)
-    from sigma_anchors import (TAU_ESCAPE_FLOOR, CHI_WARN, CHI_COLLAPSE,
-                                DRIFT_THRESHOLD, BETTI_1_CAP, CONFIDENCE_FLOOR)
-except ImportError:
-    TAU_ESCAPE_FLOOR = 0.75
-    CHI_WARN = 0.15
-    CHI_COLLAPSE = 0.40
-    DRIFT_THRESHOLD = 0.12
-    BETTI_1_CAP = 0.045
-    CONFIDENCE_FLOOR = 0.65
+import sys as _sys, os as _os
+_proofs = _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'proofs'))
+if _proofs not in _sys.path: _sys.path.insert(0, _proofs)
+# No fallback: thresholds must come from the single source of truth. A missing
+# or broken sigma_anchors.py is a fatal configuration error, not a default.
+from sigma_anchors import (TAU_ESCAPE_FLOOR, CHI_WARN, CHI_COLLAPSE,
+                           DRIFT_THRESHOLD, BETTI_1_CAP, CONFIDENCE_FLOOR)
 
 
 # ─── SYSTEM METRICS SNAPSHOT ──────────────────────────────────────────────────
