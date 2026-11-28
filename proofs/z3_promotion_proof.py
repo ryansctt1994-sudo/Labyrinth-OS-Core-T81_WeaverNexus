@@ -58,7 +58,7 @@ except ImportError:
 def _skip_if_no_z3(fn):
     def wrapper():
         if not _Z3_AVAILABLE:
-            return True  # skip gracefully — z3 not installed
+            raise RuntimeError("Z3 solver unavailable: proof NOT executed (install z3-solver)")
         return fn()
     wrapper.__name__ = fn.__name__
     return wrapper

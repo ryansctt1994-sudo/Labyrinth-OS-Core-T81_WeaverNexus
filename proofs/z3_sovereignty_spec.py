@@ -62,20 +62,13 @@ from z3 import (
 # ─── CONSTANTS (from guardian_slot.py — EchoNum, DO NOT MODIFY) ───────────────
 
 # ─── Import from single source of truth ─────────────────────────────
-try:
-    import sys as _sys, os as _os
-    _root = _os.path.normpath(_os.path.join(_os.path.dirname(__file__),
-                                             '..', '..', '..'))
-    if _root not in _sys.path: _sys.path.insert(0, _root)
-    from sigma_anchors import (TAU_ESCAPE_FLOOR, DRIFT_THRESHOLD,
-                                CHI_WARN as CHI_MIN, CHI_COLLAPSE, BETTI_1_CAP)
-except ImportError:
-    # Fallback — values must match sigma_anchors.py exactly
-    TAU_ESCAPE_FLOOR = 0.75
-    DRIFT_THRESHOLD  = 0.12
-    CHI_MIN          = 0.15
-    CHI_COLLAPSE     = 0.40
-    BETTI_1_CAP      = 0.045
+import sys as _sys, os as _os
+_proofs = _os.path.dirname(_os.path.abspath(__file__))   # sigma_anchors.py lives beside this file
+if _proofs not in _sys.path: _sys.path.insert(0, _proofs)
+# No fallback: thresholds must come from the single source of truth. A missing
+# or broken sigma_anchors.py is a fatal configuration error, not a default.
+from sigma_anchors import (TAU_ESCAPE_FLOOR, DRIFT_THRESHOLD,
+                           CHI_WARN as CHI_MIN, CHI_COLLAPSE, BETTI_1_CAP)
 
 # Derived safety margin (guardian-slot specific — not in sigma_anchors)
 TAU_MARGINAL     = 0.85   # [TAU_FLOOR, TAU_MARGINAL] = marginal band

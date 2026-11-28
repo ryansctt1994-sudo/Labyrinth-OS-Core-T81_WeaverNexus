@@ -429,23 +429,22 @@ class EvolutionEngine:
 
     def __init__(self) -> None:
         # Import Z3-proven baseline — copy to session-level values
-        try:
-            from sigma_anchors import (
-                TAU_ESCAPE_FLOOR as _TAU,
-                CHI_COLLAPSE     as _CHI,
-                DRIFT_THRESHOLD  as _DRIFT,
-                BETTI_1_CAP      as _BETTI,
-                CONFIDENCE_FLOOR as _CONF,
-            )
-            self._tau   = _TAU
-            self._chi   = _CHI
-            self._drift = _DRIFT
-            self._betti = _BETTI
-            self._conf  = _CONF
-        except ImportError:
-            # Hardcoded fallback — Z3-proven values
-            self._tau, self._chi = 0.75, 0.40
-            self._drift, self._betti, self._conf = 0.12, 0.045, 0.65
+        # No hardcoded fallback: a missing sigma_anchors.py must fail loudly.
+        import sys as _sys, os as _os
+        _proofs = _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'proofs'))
+        if _proofs not in _sys.path: _sys.path.insert(0, _proofs)
+        from sigma_anchors import (
+            TAU_ESCAPE_FLOOR as _TAU,
+            CHI_COLLAPSE     as _CHI,
+            DRIFT_THRESHOLD  as _DRIFT,
+            BETTI_1_CAP      as _BETTI,
+            CONFIDENCE_FLOOR as _CONF,
+        )
+        self._tau   = _TAU
+        self._chi   = _CHI
+        self._drift = _DRIFT
+        self._betti = _BETTI
+        self._conf  = _CONF
         self._step = 0
 
     def evolve(self, block_rate: float, confidence: float) -> EvolvedThresholds:

@@ -36,23 +36,15 @@ from typing import Optional
 
 # ─── SIGMA ANCHOR CONSTANTS — imported from single source of truth ────
 # Do not redefine here. Change sigma_anchors.py if values need updating.
-try:
-    import sys as _sys, os as _os
-    _root = _os.path.normpath(_os.path.join(_os.path.dirname(__file__), '..', '..'))
-    if _root not in _sys.path: _sys.path.insert(0, _root)
-    from sigma_anchors import (TAU_ESCAPE_FLOOR, DRIFT_THRESHOLD,
-                                CHI_WARN as CHI_MIN, CHI_COLLAPSE, BETTI_1_CAP,
-                                CONFIDENCE_FLOOR as CONFIDENCE_LOW)
-    CONFIDENCE_HIGH = 0.8  # guardian-slot specific threshold, not in sigma_anchors
-except ImportError:
-    # Fallback — values must match sigma_anchors.py exactly
-    TAU_ESCAPE_FLOOR   = 0.75
-    DRIFT_THRESHOLD    = 0.12
-    CHI_MIN            = 0.15
-    CHI_COLLAPSE       = 0.40
-    BETTI_1_CAP        = 0.045
-    CONFIDENCE_LOW     = 0.65
-    CONFIDENCE_HIGH    = 0.8
+import sys as _sys, os as _os
+_proofs = _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'proofs'))
+if _proofs not in _sys.path: _sys.path.insert(0, _proofs)
+# No fallback: thresholds must come from the single source of truth. A missing
+# or broken sigma_anchors.py is a fatal configuration error, not a default.
+from sigma_anchors import (TAU_ESCAPE_FLOOR, DRIFT_THRESHOLD,
+                           CHI_WARN as CHI_MIN, CHI_COLLAPSE, BETTI_1_CAP,
+                           CONFIDENCE_FLOOR as CONFIDENCE_LOW)
+CONFIDENCE_HIGH = 0.8  # guardian-slot specific threshold, not in sigma_anchors
 HYSTERESIS_BAND    = 0.1
 MAX_ITERATIONS     = 3
 CBF_MARGIN_MIN     = 0.0    # CBF must be non-negative to be safe
