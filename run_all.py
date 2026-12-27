@@ -44,6 +44,7 @@ SUITES = [
     (8, "test_invariants_i12_i13_i16_i19", "Invariant tests: I12/I13/I16/I19"),
     # Sovereignty + formal verification
     (9, "z3_sovereignty_spec",     "Z3 sovereignty specification proofs (22)"),
+    (9, "anchor_proof",            "Reality Gate proof check for the sigma anchors"),
     # Constitutional layers
     (3, "gate_function",           "Pre-CGIR gate function"),
     (3, "gate_binding",            "Gate binding layer"),

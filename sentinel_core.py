@@ -74,6 +74,7 @@ from epistemic_types import IdeaNode, EpistemicLabel, InputMode
 from epistemic_labeler import EpistemicLabeler
 from archive_memory import ArchiveMemory
 from reality_gate import RealityGate, GatePassage, GateBlock
+from anchor_proof import ANCHOR_PROOF, anchors_proven
 from cgir_types import Severity
 from cgir_core import CGIRGraph
 from cgir_gate import evaluate as _cgir_gate_eval
@@ -142,7 +143,7 @@ class SentinelCore:
                 f"{time.time()}".encode()).hexdigest()[:12])
         self._labeler  = EpistemicLabeler()
         self._archive  = ArchiveMemory()
-        self._gate     = RealityGate()
+        self._gate     = RealityGate(proof_checks={ANCHOR_PROOF: anchors_proven})
         self._slot     = GuardianSlot()
         self._chain    = HashChain()
         self._ledger   = _new_ledger(self._session_id)
@@ -237,13 +238,13 @@ class SentinelCore:
         trace.record(PipelineStage.REALITY_GATE, "PASS", timestamp=ts())
 
         # ── Stage 4: REALITY GATE — single crossing point ────────────────────
-        # proof_ref: the Z3-proven sigma_anchors (A021) serve as the formal
-        # proof reference for Sentinel-Core. Every proposal backed by
-        # sensor readings that were verified against Z3-proven thresholds.
+        # The gate runs this proof: the loaded thresholds match the Z3 spec and
+        # the spec holds. It covers the thresholds, not the proposal's meaning
+        # (GAP-GH-02). Without z3-solver it cannot run, so the gate blocks.
         gate_result = self._gate.check(
             node      = labeled_node,
             archive   = self._archive,
-            proof_ref = "sigma_anchors_A021_z3_proven",
+            proof_ref = ANCHOR_PROOF,
         )
 
         if isinstance(gate_result, GateBlock):
