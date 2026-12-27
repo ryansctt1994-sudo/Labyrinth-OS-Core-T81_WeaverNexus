@@ -1,3 +1,21 @@
+## Unreleased
+
+**reality_gate.py** — The gate now runs the proof it is given.
+  Previously any non-empty text passed as proof_ref. It must now name a check
+  registered when the gate is built, and that check must return True for the idea
+  being gated. Unexpected input returns a GateBlock instead of raising.
+**anchor_proof.py** — The check behind sigma_anchors_A021_z3_proven. Compares the
+  thresholds in use with the Z3 spec and runs its theorems.
+
+**Breaking:** RealityGate() with no proof_checks, and the module-level check(),
+  block everything. SentinelCore blocks everything if z3-solver is not installed.
+
+### Tests
+  v1.6: 1,102 tests
+  Unreleased: 1,114 tests (+12)
+
+---
+
 ## v1.6 — May 2026 (enforcement_mode + output_labeler)
 
 ### Synced from other-chat Core v7 + Portable v15

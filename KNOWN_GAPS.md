@@ -73,6 +73,18 @@ Single trusted-operator deployment only.
 The WORM ledger is thread-safe. The system is not designed for
 distributed multi-node execution.
 
+### GAP-GH-07: The gate does not verify who assigned TRUTH
+**Status:** OPEN
+The Reality Gate requires a TRUTH label but cannot tell who set it. In core mode
+SentinelCore sets it from the confidence sensor alone. A label is no longer enough
+to pass, because the gate now runs the named proof itself, but that proof covers
+the thresholds and not the proposal.
+
+### GAP-GH-08: LABYRINTH_MODE=full crashes
+**Status:** OPEN
+SentinelCore calls PromotionProtocol.evaluate() with arguments it does not accept,
+so the first proposal raises AttributeError. Core mode is unaffected.
+
 ### GAP-GH-06: Rust parity tests are conditional
 **Status:** DOCUMENTED
 test_rust_python_differential.py and test_rust_python_parity.py

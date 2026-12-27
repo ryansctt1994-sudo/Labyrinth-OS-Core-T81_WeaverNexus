@@ -23,7 +23,7 @@
 | `epistemic_types.py` | Core types | 12 |
 | `epistemic_labeler.py` | Labeling | 11 |
 | `archive_memory.py` | Append-only archive | 10 |
-| `reality_gate.py` | Single crossing point | 11 |
+| `reality_gate.py` | Single crossing point | 19 |
 | `cgir_types.py` | Typed execution graph | 21 |
 | `cgir_core.py` | Graph construction | 24 |
 | `cgir_validator.py` | Constraint validation | 25 |

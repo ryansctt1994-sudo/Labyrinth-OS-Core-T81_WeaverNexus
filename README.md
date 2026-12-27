@@ -196,7 +196,7 @@ LABYRINTH_MODE=full python sentinel_core.py
 | Sigma Anchor thresholds are internally consistent | **Z3 SMT proof** (A021) | `proofs/sigma_anchors.py` |
 | Promotion rules are non-contradictory | **Z3 SMT proofs** PR1–PR8 | `proofs/z3_promotion_proof.py` |
 | Predicate invariants hold | **Z3 SMT proofs** PP1–PP9 | `proofs/z3_predicate_proof.py` |
-| Pipeline ordering enforced | 1,102 tests · invariants I1–I19 | `epistemic/pipeline_wire.py` |
+| Pipeline ordering enforced | 1,114 tests · invariants I1–I19 | `epistemic/pipeline_wire.py` |
 | Ledger is tamper-evident | Tests — chain breaks on modification | `ledger/hashchain.py` |
 | Gate cannot be bypassed | Tests — no code path around gate | `gate/reality_gate.py` |
 | Replay is structural | Tests — matches original session | `replay/replay_validator.py` |
@@ -227,7 +227,7 @@ Full list: [`KNOWN_GAPS.md`](KNOWN_GAPS.md) · [`PRODUCTION_BOUNDARY.md`](PRODUC
 labyrinth-os-core/
 │
 ├── sentinel_core.py          main runtime — start here
-├── run_all.py                test suite (1,102 tests)
+├── run_all.py                test suite (1,114 tests)
 ├── requirements.txt          z3-solver + hypothesis
 │
 ├── proofs/                   Z3 formally verified components

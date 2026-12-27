@@ -11,7 +11,8 @@ No bypass. No shortcuts. No exceptions.
 What the Reality Gate checks:
   1. LABEL: idea must be TRUTH (not SPECULATIVE, not DEFERRED, not UNKNOWN)
   2. EVIDENCE: must have at least one evidence item
-  3. PROOF: must have a proof reference (test, formal proof, or verified fact)
+  3. PROOF: proof_ref must name a check registered with this gate, and that
+     check must pass now, for this idea. A name alone proves nothing.
   4. NO ACTIVE CONTRADICTIONS: no unresolved contradictions
   5. INTENT CONSISTENCY: the content is consistent with what was archived
 
@@ -36,11 +37,13 @@ References:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import time
 from dataclasses import dataclass, field
 from enum import Enum, unique
-from typing import Any, Dict, List, Optional
+from types import MappingProxyType
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from epistemic_types import EpistemicLabel, IdeaNode
 from archive_memory import ArchiveMemory
@@ -67,6 +70,7 @@ class GateBlockReason(str, Enum):
     CONTRADICTED     = "CONTRADICTED"      # unresolved contradictions
     NOT_ARCHIVED     = "NOT_ARCHIVED"      # idea not in archive
     INCONSISTENT     = "INCONSISTENT"      # content drift detected
+    GATE_ERROR       = "GATE_ERROR"        # a gate check could not complete
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,10 @@ class GateBlock:
 
 # ─── REALITY GATE ─────────────────────────────────────────────────────────────
 
+# Runs against the idea being gated. Only a return value of exactly True passes.
+ProofCheck = Callable[[IdeaNode], bool]
+
+
 class RealityGate:
     """
     L09: The only entry point from Lane 1 into Lane 2.
@@ -134,9 +142,38 @@ class RealityGate:
 
     Never raises. Always returns one of the two — never None.
     If something is wrong, it's a GateBlock. Always.
+
+    proof_checks maps proof names to the checks that back them. It is fixed when
+    the gate is built, so whoever submits an idea can choose a name but cannot
+    supply the proof. A gate with no registered checks blocks everything.
     """
 
+    def __init__(self, proof_checks: Optional[Mapping[str, ProofCheck]] = None) -> None:
+        checks = dict(proof_checks or {})
+        for name, fn in checks.items():
+            if not isinstance(name, str) or not name.strip() or not callable(fn):
+                raise ValueError(f"proof check {name!r} needs a non-empty name and a callable")
+        self._proof_checks = MappingProxyType(checks)
+
     def check(
+        self,
+        node: IdeaNode,
+        archive: ArchiveMemory,
+        proof_ref: Optional[str] = None,
+        contradictions: Optional[List[str]] = None,
+        artifact_metadata = None,  # ArtifactMetadata if classification active
+    ) -> "GatePassage | GateBlock":
+        """Run every check. Anything unexpected becomes a GateBlock."""
+        try:
+            return self._check(node, archive, proof_ref, contradictions, artifact_metadata)
+        except Exception as e:
+            return GateBlock(
+                idea_id=str(getattr(node, "idea_id", "<unknown>")),
+                reason=GateBlockReason.GATE_ERROR,
+                detail=f"Gate check could not complete: {type(e).__name__}",
+            )
+
+    def _check(
         self,
         node: IdeaNode,
         archive: ArchiveMemory,
@@ -149,7 +186,7 @@ class RealityGate:
 
         node           — the IdeaNode attempting to enter Lane 2
         archive        — archive to verify the idea is properly stored
-        proof_ref      — a reference to a test, formal proof, or verified fact
+        proof_ref      — the name of a proof check registered with this gate
         contradictions — any unresolved contradictions
         """
         contradictions = contradictions or []
@@ -200,16 +237,22 @@ class RealityGate:
                 detail="No supporting evidence. Every TRUTH must have at least one.",
             )
 
-        # Check 3: Must have a proof reference
-        if not proof_ref or not proof_ref.strip():
+        # Check 3: Must name a registered proof check (it is run last, below)
+        if not isinstance(proof_ref, str) or not proof_ref.strip():
             return GateBlock(
                 idea_id=node.idea_id,
                 reason=GateBlockReason.NO_PROOF,
                 detail=(
                     "No proof reference provided. "
-                    "Required: a test name, formal proof identifier, "
-                    "or verified fact citation."
+                    "Required: the name of a proof check registered with this gate."
                 ),
+            )
+        proof_check = self._proof_checks.get(proof_ref)
+        if proof_check is None:
+            return GateBlock(
+                idea_id=node.idea_id,
+                reason=GateBlockReason.NO_PROOF,
+                detail=f"No proof check is registered under {proof_ref[:80]!r}.",
             )
 
         # Check 4: No active contradictions
@@ -246,6 +289,23 @@ class RealityGate:
                 ),
             )
 
+        # Check 7: Run the named proof now, against this idea. It gets a copy, so
+        # a check cannot alter the idea that is about to be authorized.
+        try:
+            proved = proof_check(copy.deepcopy(node))
+        except Exception as e:
+            return GateBlock(
+                idea_id=node.idea_id,
+                reason=GateBlockReason.NO_PROOF,
+                detail=f"Proof check {proof_ref[:80]!r} did not complete: {type(e).__name__}: {str(e)[:120]}",
+            )
+        if proved is not True:
+            return GateBlock(
+                idea_id=node.idea_id,
+                reason=GateBlockReason.NO_PROOF,
+                detail=f"Proof check {proof_ref[:80]!r} did not pass.",
+            )
+
         # All checks passed — issue passage
         passage_id = GatePassage.compute_id(
             node.idea_id, node.content_hash, issued_at
@@ -269,10 +329,14 @@ def check(
     proof_ref: Optional[str] = None,
     contradictions: Optional[List[str]] = None,
 ) -> "GatePassage | GateBlock":
+    """Default gate. It has no registered proof checks, so it always blocks.
+    To authorize ideas, build RealityGate(proof_checks={...})."""
     return _gate.check(node, archive, proof_ref, contradictions)
 
 
 # ─── TEST SUITE ───────────────────────────────────────────────────────────────
+
+_TEST_GATE = RealityGate({"proof": lambda node: True, "test_001": lambda node: True})
 
 def _make_truth_node(content="verified idea"):
     from epistemic_types import InputMode
@@ -293,7 +357,7 @@ def _test_truth_with_proof_passes() -> bool:
     """TRUTH + evidence + proof + archive → GatePassage."""
     node = _make_truth_node()
     archive = _archived(node)
-    result = check(node, archive, proof_ref="test_001")
+    result = _TEST_GATE.check(node, archive, proof_ref="test_001")
     assert isinstance(result, GatePassage), f"Expected GatePassage, got {type(result).__name__}: {result}"
     assert len(result.passage_id) == 64
     return True
@@ -304,7 +368,7 @@ def _test_wrong_label_blocked() -> bool:
     node = IdeaNode(idea_id="sp", content="x", label=EpistemicLabel.SPECULATIVE,
                     mode=InputMode.ANALYTICAL, evidence=["e1"])
     archive = _archived(node)
-    result = check(node, archive, proof_ref="proof")
+    result = _TEST_GATE.check(node, archive, proof_ref="proof")
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.WRONG_LABEL
     return True
@@ -315,7 +379,7 @@ def _test_no_evidence_blocked() -> bool:
     node = IdeaNode(idea_id="ne", content="x", label=EpistemicLabel.TRUTH,
                     mode=InputMode.ANALYTICAL, evidence=[])
     archive = _archived(node)
-    result = check(node, archive, proof_ref="proof")
+    result = _TEST_GATE.check(node, archive, proof_ref="proof")
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.NO_EVIDENCE
     return True
@@ -324,7 +388,7 @@ def _test_no_proof_blocked() -> bool:
     """No proof reference → NO_PROOF block."""
     node = _make_truth_node()
     archive = _archived(node)
-    result = check(node, archive, proof_ref=None)
+    result = _TEST_GATE.check(node, archive, proof_ref=None)
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.NO_PROOF
     return True
@@ -333,7 +397,7 @@ def _test_contradiction_blocked() -> bool:
     """Active contradiction → CONTRADICTED block."""
     node = _make_truth_node()
     archive = _archived(node)
-    result = check(node, archive, proof_ref="proof",
+    result = _TEST_GATE.check(node, archive, proof_ref="proof",
                    contradictions=["counter_evidence"])
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.CONTRADICTED
@@ -343,7 +407,7 @@ def _test_not_archived_blocked() -> bool:
     """Idea not in archive → NOT_ARCHIVED block."""
     node = _make_truth_node()
     archive = ArchiveMemory()  # empty archive
-    result = check(node, archive, proof_ref="proof")
+    result = _TEST_GATE.check(node, archive, proof_ref="proof")
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.NOT_ARCHIVED
     return True
@@ -356,7 +420,7 @@ def _test_content_drift_blocked() -> bool:
     archive = _archived(original)
     # Node content changed
     drifted = replace(original, content="changed content")
-    result = check(drifted, archive, proof_ref="proof")
+    result = _TEST_GATE.check(drifted, archive, proof_ref="proof")
     assert isinstance(result, GateBlock)
     assert result.reason == GateBlockReason.INCONSISTENT
     return True
@@ -365,7 +429,7 @@ def _test_passage_id_stable() -> bool:
     """Same inputs → different passage_id (timestamp varies) but always 64 chars."""
     node = _make_truth_node()
     archive = _archived(node)
-    r = check(node, archive, proof_ref="proof")
+    r = _TEST_GATE.check(node, archive, proof_ref="proof")
     assert isinstance(r, GatePassage)
     assert len(r.passage_id) == 64
     return True
@@ -374,7 +438,7 @@ def _test_passage_content_matches_node() -> bool:
     """GatePassage content matches the maintainerized IdeaNode."""
     node = _make_truth_node()
     archive = _archived(node)
-    r = check(node, archive, proof_ref="proof")
+    r = _TEST_GATE.check(node, archive, proof_ref="proof")
     assert isinstance(r, GatePassage)
     assert r.content == node.content
     assert r.content_hash == node.content_hash
@@ -385,7 +449,7 @@ def _test_block_to_dict_serializable() -> bool:
     import json
     node = _make_truth_node()
     archive = _archived(node)
-    result = check(node, archive, proof_ref=None)
+    result = _TEST_GATE.check(node, archive, proof_ref=None)
     assert isinstance(result, GateBlock)
     json.dumps(result.to_dict())
     return True
@@ -395,10 +459,97 @@ def _test_passage_to_dict_serializable() -> bool:
     import json
     node = _make_truth_node()
     archive = _archived(node)
-    result = check(node, archive, proof_ref="test_001")
+    result = _TEST_GATE.check(node, archive, proof_ref="test_001")
     assert isinstance(result, GatePassage)
     json.dumps(result.to_dict())
     return True
+
+
+def _test_unregistered_proof_blocked() -> bool:
+    """Any non-empty text used to pass as proof."""
+    node = _make_truth_node()
+    archive = _archived(node)
+    for ref in ("made_up_test", "proof ", "x"):
+        result = _TEST_GATE.check(node, archive, proof_ref=ref)
+        assert isinstance(result, GateBlock), ref
+        assert result.reason == GateBlockReason.NO_PROOF
+    assert isinstance(check(node, archive, proof_ref="proof"), GateBlock)
+    return True
+
+def _test_proof_must_return_exactly_true() -> bool:
+    """False, None and merely truthy results do not count as proof."""
+    node = _make_truth_node()
+    archive = _archived(node)
+    for value in (False, None, 1, "yes", [True]):
+        gate = RealityGate({"proof": lambda n, v=value: v})
+        result = gate.check(node, archive, proof_ref="proof")
+        assert isinstance(result, GateBlock), value
+        assert result.reason == GateBlockReason.NO_PROOF
+    return True
+
+def _test_proof_that_raises_blocks() -> bool:
+    def broken(node):
+        raise RuntimeError("solver unavailable")
+    node = _make_truth_node()
+    result = RealityGate({"proof": broken}).check(node, _archived(node), proof_ref="proof")
+    assert isinstance(result, GateBlock)
+    assert result.reason == GateBlockReason.NO_PROOF
+    assert "solver unavailable" in result.detail
+    return True
+
+def _test_proof_is_bound_to_the_idea() -> bool:
+    """A check that proves one idea does not let another through."""
+    gate = RealityGate({"proof": lambda n: n.content == "verified idea"})
+    good, other = _make_truth_node(), _make_truth_node("something else")
+    assert isinstance(gate.check(good, _archived(good), proof_ref="proof"), GatePassage)
+    assert isinstance(gate.check(other, _archived(other), proof_ref="proof"), GateBlock)
+    return True
+
+def _test_proof_runs_on_every_check() -> bool:
+    """An earlier pass is not reused once the proof stops holding."""
+    state = {"ok": True}
+    gate = RealityGate({"proof": lambda n: state["ok"]})
+    node = _make_truth_node()
+    archive = _archived(node)
+    assert isinstance(gate.check(node, archive, proof_ref="proof"), GatePassage)
+    state["ok"] = False
+    assert isinstance(gate.check(node, archive, proof_ref="proof"), GateBlock)
+    return True
+
+def _test_proof_cannot_alter_the_idea() -> bool:
+    def tamper(node):
+        node.content = "swapped"
+        return True
+    node = _make_truth_node()
+    result = RealityGate({"proof": tamper}).check(node, _archived(node), proof_ref="proof")
+    assert isinstance(result, GatePassage)
+    assert result.content == node.content == "verified idea"
+    return True
+
+def _test_gate_never_raises() -> bool:
+    """Receipt objects and malformed inputs used to crash the gate."""
+    class Receipt:
+        approved = True
+    node = _make_truth_node()
+    archive = _archived(node)
+    for ref in (Receipt(), 42, b"proof", ["proof"], {"proof": True}):
+        assert isinstance(_TEST_GATE.check(node, archive, proof_ref=ref), GateBlock)
+    assert isinstance(_TEST_GATE.check(None, archive, proof_ref="proof"), GateBlock)
+    broken = _TEST_GATE.check(node, None, proof_ref="proof")
+    assert isinstance(broken, GateBlock) and broken.reason == GateBlockReason.GATE_ERROR
+    return True
+
+def _test_registry_is_fixed_after_construction() -> bool:
+    checks = {"proof": lambda n: True}
+    gate = RealityGate(checks)
+    checks["late"] = lambda n: True
+    node = _make_truth_node()
+    assert isinstance(gate.check(node, _archived(node), proof_ref="late"), GateBlock)
+    try:
+        RealityGate({"proof": "not callable"})
+    except ValueError:
+        return True
+    raise AssertionError("non-callable proof check accepted")
 
 
 def run_tests() -> tuple:
