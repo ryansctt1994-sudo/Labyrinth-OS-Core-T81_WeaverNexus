@@ -20,18 +20,18 @@ import sys
 import os
 
 # Add all required paths
-_base = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..'))
-for _sub in [
-    'execution/observability',
-    'execution/cgir',
-    'execution/gate',
-    'promotion',
-    'epistemic/archive',
-    'epistemic/classification',
-]:
+_base = os.path.normpath(os.path.join(os.path.dirname(__file__), '..'))
+for _sub in ['.', 'observability', 'governance', 'epistemic', 'cgir', 'gate', 'memory', 'ledger', 'execution']:
     _p = os.path.join(_base, _sub)
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
+
+
+def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
+    """Helper: append anomaly using log.append() directly."""
+    log.append(severity=sev, metric=metric,
+               description=f"{sev.value} anomaly on {label}",
+               label_id=label, confidence=0.85)
 
 
 def _test_anomaly_to_feedback_result() -> bool:
@@ -40,12 +40,6 @@ def _test_anomaly_to_feedback_result() -> bool:
     A CRITICAL anomaly must reduce confidence and set demote_flag.
     """
     from anomaly_log import AnomalyLog, AnomalyEntry, AnomalySeverity
-
-def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
-    """Helper: append anomaly using log.append() directly."""
-    log.append(severity=sev, metric=metric,
-               description=f"{sev.value} anomaly on {label}",
-               label_id=label, confidence=0.85)
     from feedback_loop import FeedbackLoop
     import time
 
@@ -86,12 +80,6 @@ def _test_feedback_result_affects_promotion() -> bool:
     Same confidence + CRITICAL anomaly → either REJECTED or below threshold.
     """
     from anomaly_log import AnomalyLog, AnomalyEntry, AnomalySeverity
-
-def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
-    """Helper: append anomaly using log.append() directly."""
-    log.append(severity=sev, metric=metric,
-               description=f"{sev.value} anomaly on {label}",
-               label_id=label, confidence=0.85)
     from feedback_loop import FeedbackLoop
     from promotion_rules import PromotionRules
     import time
@@ -99,8 +87,8 @@ def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
     # Case 1: clean — should promote
     clean_log = AnomalyLog()
     clean_loop = FeedbackLoop(clean_log)
-    clean_result = clean_loop.process(current_confidence=0.90, label_id="lbl-clean")
-    clean_adj_conf = 0.90 + clean_result.confidence_adjustment
+    clean_result = clean_loop.process(current_confidence=0.97, label_id="lbl-clean")
+    clean_adj_conf = 0.97 + clean_result.confidence_adjustment
 
     rules = PromotionRules()
     clean_decision = rules.evaluate(
@@ -110,7 +98,7 @@ def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
         harness_passed=True,
     )
     assert clean_decision.approved, \
-        f"Clean signal at 0.90 should be approved, got {clean_decision}"
+        f"Clean signal at 0.97 (above the 0.95 promotion threshold) should be approved, got {clean_decision}"
 
     # Case 2: anomaly — should affect promotion
     bad_log = AnomalyLog()
@@ -118,8 +106,8 @@ def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
         _make_anomaly(bad_log, AnomalySeverity.CRITICAL, "lbl-bad")
 
     bad_loop = FeedbackLoop(bad_log)
-    bad_result = bad_loop.process(current_confidence=0.90, label_id="lbl-bad")
-    bad_adj_conf = max(0.0, 0.90 + bad_result.confidence_adjustment)
+    bad_result = bad_loop.process(current_confidence=0.97, label_id="lbl-bad")
+    bad_adj_conf = max(0.0, 0.97 + bad_result.confidence_adjustment)
 
     bad_decision = rules.evaluate(
         label_id="lbl-bad",
@@ -129,6 +117,7 @@ def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
     )
 
     # After multiple CRITICAL anomalies, confidence must drop enough to matter
+    assert not bad_decision.approved, f"Three CRITICAL anomalies must block promotion, got {bad_decision}"
     assert bad_result.confidence_adjustment < clean_result.confidence_adjustment, \
         "More anomalies → larger negative adjustment"
     assert bad_adj_conf < clean_adj_conf, \
@@ -141,12 +130,6 @@ def _test_multiple_anomaly_severities_scaled() -> bool:
     Step 3: penalty scales with severity — CRITICAL > ERROR > WARN.
     """
     from anomaly_log import AnomalyLog, AnomalyEntry, AnomalySeverity
-
-def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
-    """Helper: append anomaly using log.append() directly."""
-    log.append(severity=sev, metric=metric,
-               description=f"{sev.value} anomaly on {label}",
-               label_id=label, confidence=0.85)
     from feedback_loop import FeedbackLoop
     import time
 
@@ -169,12 +152,6 @@ def _test_demote_flag_triggers_below_floor() -> bool:
     Step 4: demote_flag fires when adjusted confidence falls below demotion floor.
     """
     from anomaly_log import AnomalyLog, AnomalyEntry, AnomalySeverity
-
-def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
-    """Helper: append anomaly using log.append() directly."""
-    log.append(severity=sev, metric=metric,
-               description=f"{sev.value} anomaly on {label}",
-               label_id=label, confidence=0.85)
     from feedback_loop import FeedbackLoop
     import time
 
@@ -212,12 +189,6 @@ def _test_feedback_loop_does_not_mutate_labels() -> bool:
     caller applies. This test verifies the design principle.
     """
     from anomaly_log import AnomalyLog, AnomalyEntry, AnomalySeverity
-
-def _make_anomaly(log, sev, label="lbl-001", metric="tau_escape"):
-    """Helper: append anomaly using log.append() directly."""
-    log.append(severity=sev, metric=metric,
-               description=f"{sev.value} anomaly on {label}",
-               label_id=label, confidence=0.85)
     from feedback_loop import FeedbackLoop, FeedbackResult
     import time, inspect
 
@@ -252,7 +223,10 @@ def run_tests() -> tuple:
     results = []
     for name, fn in tests:
         try:
-            fn(); passed += 1; results.append((name, "PASS", None))
+            # Every test ends in `return True`, so anything else means it was cut short.
+            if fn() is not True:
+                raise AssertionError("test ended without reaching its assertions")
+            passed += 1; results.append((name, "PASS", None))
         except Exception as e:
             failed += 1; results.append((name, "FAIL", str(e)))
     return passed, failed, results
